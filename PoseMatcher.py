@@ -1437,240 +1437,281 @@ def export_duf_cmd():
 #endregion
 ################################### DUF export functions End ###################################
 
+def _ui_select_field_command(field_name):
+    """Return a command that puts the first selected node into a text field."""
+    def command(*_):
+        selected = cmds.ls(selection=True) or []
+        if not selected:
+            cmds.warning("⚠️ Nothing selected")
+            return
+        cmds.textField(field_name, edit=True, text=selected[0])
+    return command
+
+
+def _ui_browse_field_command(field_name, file_mode, file_filter):
+    """Return a command that browses for a file and stores it in a text field."""
+    def command(*_):
+        path = cmds.fileDialog2(fileMode=file_mode, fileFilter=file_filter) or [""]
+        if path[0]:
+            cmds.textField(field_name, edit=True, text=path[0])
+    return command
+
+
+def _ui_field_row(label_text, field_name, button_label, button_command,
+                  label_pct=16, button_pct=80, annotation=None):
+    """One row of label + text field + button, stretching with its parent.
+
+    label_pct / button_pct are horizontal percentages of the parent width where
+    the label ends and the button starts.
+    """
+    form = cmds.formLayout()
+    label = cmds.text(label=label_text, align="right")
+    button_kwargs = {"label": button_label, "command": button_command, "height": 26}
+    if annotation:
+        button_kwargs["annotation"] = annotation
+    field = cmds.textField(field_name)
+    button = cmds.button(**button_kwargs)
+
+    cmds.formLayout(
+        form,
+        edit=True,
+        attachForm=[
+            (label, "left", 2),
+            (label, "top", 6),
+            (field, "top", 2),
+            (field, "bottom", 2),
+            (button, "right", 2),
+            (button, "top", 2),
+            (button, "bottom", 2),
+        ],
+        attachPosition=[
+            (label, "right", 0, label_pct),
+            (field, "right", 0, button_pct),
+            (button, "left", 0, button_pct),
+        ],
+        attachControl=[(field, "left", 6, label)],
+    )
+    # Creating a layout makes it the current parent - step back out so the
+    # caller keeps adding rows to the surrounding column layout.
+    cmds.setParent("..")
+    return form
+
+
+def _ui_button_row(items, height=28):
+    """A row of evenly spaced buttons that stretches with its parent."""
+    form = cmds.formLayout()
+    buttons = [cmds.button(label=label, command=command, height=height)
+               for label, command in items]
+    step = 100.0 / len(buttons)
+
+    attach_form = [(buttons[0], "left", 2), (buttons[-1], "right", 2)]
+    attach_position = []
+    for index, button in enumerate(buttons):
+        attach_form.append((button, "top", 2))
+        attach_form.append((button, "bottom", 2))
+        if index > 0:
+            attach_position.append((button, "left", 1, step * index))
+        if index < len(buttons) - 1:
+            attach_position.append((button, "right", -1, step * (index + 1)))
+
+    cmds.formLayout(form, edit=True, attachForm=attach_form,
+                    attachPosition=attach_position)
+    # Restore the previous parent (see _ui_field_row).
+    cmds.setParent("..")
+    return form
+
+
 def create_alignment_ui():
-    """Create the UI window"""
+    """Create the UI window.
+
+    The window height is intentionally left unset so Maya sizes it to the
+    layout - a fixed height used to clip the DUF export section at the bottom.
+    The two export blocks are placed side by side to keep the window short
+    enough for every section to be visible at once.
+    """
     win_name = "skeletonAlignmentUI"
     if cmds.window(win_name, exists=True):
         cmds.deleteUI(win_name)
-    
-    # Create main window - Fixed size to ensure all content is visible
-    cmds.window(win_name, title="Skeleton Alignment Tool", width=520, height=880, sizeable=False)
+    # Maya stores window geometry per window name and restores it on recreation,
+    # which would keep the old (too tall) size and leave a blank strip at the
+    # bottom. Drop the stored preference so the window hugs its content again.
+    try:
+        cmds.windowPref(win_name, remove=True)
+    except Exception:
+        pass
 
-    # Main layout - Vertical column layout
+    window_width = 760
+    cmds.window(win_name, title="Skeleton Alignment Tool",
+                width=window_width, sizeable=False)
+
     main_layout = cmds.columnLayout(
         adjustableColumn=True,
-        columnAttach=('both', 5),
-        rowSpacing=10,
-        height=870
+        columnAttach=('both', 6),
+        rowSpacing=6
     )
-    
-    # ================ set skeleton ================
-    skeleton_frame = cmds.frameLayout(
+
+    # ================ Skeleton settings ================
+    cmds.frameLayout(
         label="Skeleton Settings",
         collapsable=True,
         borderStyle="etchedIn",
-        marginWidth=5,
-        marginHeight=5
+        marginWidth=6,
+        marginHeight=4
     )
-    
-    # MetaHuman root joint
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="MetaHuman Root:", align="right")
-    mh_root_field = cmds.textField("mhRootField", width=120)
-    cmds.button(
-        label="Get Selected", 
-        annotation="Select MetaHuman root joint and click",
-        command=lambda *_: cmds.textField(
-            mh_root_field, 
-            e=True, 
-            text=cmds.ls(selection=True)[0] if cmds.ls(selection=True) else ""
-        )
-    )
-    cmds.setParent("..")
-    
-    # DAZ root joint
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="DAZ Root Joint:", align="right")
-    daz_root_field = cmds.textField("dazRootField", width=120)
-    cmds.button(
-        label="Get Selected", 
-        annotation="Select DAZ root joint and click",
-        command=lambda *_: cmds.textField(
-            daz_root_field, 
-            e=True, 
-            text=cmds.ls(selection=True)[0] if cmds.ls(selection=True) else ""
-        )
-    )
-    cmds.setParent("..")
-    
-    # DAZ namepsace
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="DAZ Namespace:", align="right")
-    daz_ns_field = cmds.textField("dazNsField", width=120)
-    cmds.button(
-        label="Auto Detect", 
-        command=lambda *_: auto_detect_ns_cmd()
-    )
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    _ui_field_row("MetaHuman Root:", "mhRootField", "Get Selected",
+                  _ui_select_field_command("mhRootField"),
+                  annotation="Select the MetaHuman root joint, then click")
+    _ui_field_row("DAZ Root Joint:", "dazRootField", "Get Selected",
+                  _ui_select_field_command("dazRootField"),
+                  annotation="Select your model's root joint, then click")
+    _ui_field_row("DAZ Namespace:", "dazNsField", "Auto Detect",
+                  lambda *_: auto_detect_ns_cmd(),
+                  annotation="Namespace / prefix used by the imported model")
     cmds.setParent("..")
     cmds.setParent("..")
-    
-    # ================ file ================
-    file_frame = cmds.frameLayout(
+
+    # ================ File settings ================
+    cmds.frameLayout(
         label="File Settings",
         collapsable=True,
         borderStyle="etchedIn",
-        marginWidth=5,
-        marginHeight=5
+        marginWidth=6,
+        marginHeight=4
     )
-    
-    # JSON file
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="JSON File Path:", align="right")
-    json_path_field = cmds.textField("jsonPathField", width=120)
-    cmds.button(
-        label="Browse...", 
-        command=lambda *_: cmds.textField(
-            json_path_field, 
-            e=True, 
-            text=(cmds.fileDialog2(
-                fileMode=1,
-                fileFilter="JSON Files (*.json)"
-            ) or [""])[0]
-        )
-    )
-    cmds.setParent("..")
-    
-    # file button
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.button(label="Load Map", command=lambda *_: load_map_cmd(), height=30)
-    cmds.button(label="Save Map", command=lambda *_: save_map_cmd(), height=30)
-    cmds.button(label="Reset Map", command=reset_table, height=30)
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    _ui_field_row("JSON File Path:", "jsonPathField", "Browse...",
+                  _ui_browse_field_command("jsonPathField", 1, "JSON Files (*.json)"))
+    _ui_button_row([
+        ("Load Map", lambda *_: load_map_cmd()),
+        ("Save Map", lambda *_: save_map_cmd()),
+        ("Reset Map", reset_table),
+    ])
     cmds.setParent("..")
     cmds.setParent("..")
-    
-    # ================ joint map ================
-    map_frame = cmds.frameLayout(
+
+    # ================ Joint mapping ================
+    cmds.frameLayout(
         label="Joint Mapping",
         collapsable=False,
         borderStyle="etchedIn",
-        marginWidth=5,
-        marginHeight=5
+        marginWidth=6,
+        marginHeight=4
     )
-    
-    # row title
-    cmds.gridLayout(numberOfColumns=2, cellWidth=250)
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+
+    cmds.rowColumnLayout(
+        numberOfColumns=2,
+        columnWidth=[(1, 352), (2, 352)],
+        columnAttach=[(1, "both", 0), (2, "both", 8)]
+    )
     cmds.text(label="MetaHuman Joints", align="center", height=20)
     cmds.text(label="Your Model Joints", align="center", height=20)
     cmds.setParent("..")
-    
-    # List area - Ensures sufficient height
-    cmds.rowLayout(numberOfColumns=2, height=200)
-    mh_list = cmds.textScrollList("mhJointsList", allowMultiSelection=True, height=200, width=250, selectCommand=sync_selections)
-    daz_list = cmds.textScrollList("dazJointsList", allowMultiSelection=True, height=200, width=250, selectCommand=sync_selections)
+
+    cmds.rowColumnLayout(
+        numberOfColumns=2,
+        columnWidth=[(1, 352), (2, 352)],
+        columnAttach=[(1, "both", 0), (2, "both", 8)]
+    )
+    cmds.textScrollList(
+        "mhJointsList", allowMultiSelection=True, height=150, width=348,
+        selectCommand=sync_selections
+    )
+    cmds.textScrollList(
+        "dazJointsList", allowMultiSelection=True, height=150, width=348,
+        selectCommand=sync_selections
+    )
     cmds.setParent("..")
-    
-    # Controll button
-    cmds.gridLayout(numberOfColumns=4, cellWidth=130, cellHeight=30)
-    cmds.button(label="Add Selected", command=lambda *_:add_selected_cmd())
-    cmds.button(label="Remove Selected", command=lambda *_:remove_selected_cmd())
-    cmds.button(label="Auto-Detect All", command=lambda *_:auto_detect_cmd())
-    cmds.button(label="Add Fingers", command=lambda *_:add_finger_mapping())
+
+    _ui_button_row([
+        ("Add Selected", lambda *_: add_selected_cmd()),
+        ("Remove Selected", lambda *_: remove_selected_cmd()),
+        ("Auto-Detect All", lambda *_: auto_detect_cmd()),
+        ("Add Fingers", lambda *_: add_finger_mapping()),
+    ])
+
     cmds.setParent("..")
     cmds.setParent("..")
-    
+
     # ================ Execute ================
-    cmds.separator(height=10)
     cmds.button(
-        label="ALIGN SKELETONS", 
-        height=50, 
+        label="ALIGN SKELETONS",
+        height=44,
         backgroundColor=[0.3, 0.6, 0.8],
         command=lambda *_: execute_alignment_cmd()
     )
 
-    # ================ Mesh tool ================    
-    mesh_frame = cmds.frameLayout(
+    # ================ Mesh utils ================
+    cmds.frameLayout(
         label="Mesh utils",
         collapsable=True,
         borderStyle="etchedIn",
-        marginWidth=5,
-        marginHeight=5
+        marginWidth=6,
+        marginHeight=4
     )
-    cmds.gridLayout(numberOfColumns=2, cellWidth=170)
-    cmds.button(label="Merge to one mesh", command=lambda *_: MergeMeshes_cmd(), height=30)
-    cmds.button(label="Restore to two meshes", command=lambda *_: SplitMeshes_cmd(), height=30)
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    _ui_button_row([
+        ("Merge to one mesh", lambda *_: MergeMeshes_cmd()),
+        ("Restore to two meshes", lambda *_: SplitMeshes_cmd()),
+    ])
     cmds.setParent("..")
     cmds.setParent("..")
 
-    # ================ BVH export ================
-    bvh_frame = cmds.frameLayout(
+    # ================ Export blocks: BVH | DUF side by side ================
+    cmds.rowColumnLayout(
+        numberOfColumns=2,
+        columnWidth=[(1, 363), (2, 363)],
+        columnAttach=[(1, "both", 0), (2, "both", 6)]
+    )
+
+    # ----- BVH export -----
+    cmds.frameLayout(
         label="BVH Export",
         collapsable=True,
         borderStyle="etchedIn",
-        marginWidth=5,
-        marginHeight=5
+        marginWidth=6,
+        marginHeight=4
     )
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="Output BVH:", align="right")
-    bvh_path_field = cmds.textField("bvhPathField", width=120)
-    cmds.button(
-        label="Browse...",
-        annotation="Where to save the exported pose BVH",
-        command=lambda *_: cmds.textField(
-            bvh_path_field,
-            e=True,
-            text=(cmds.fileDialog2(
-                fileMode=0,
-                fileFilter="BVH Files (*.bvh)"
-            ) or [""])[0]
-        )
-    )
-    cmds.setParent("..")
-
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="Reference BVH:", align="right")
-    bvh_ref_field = cmds.textField("bvhRefField", width=120)
-    cmds.button(
-        label="Browse...",
-        annotation="Optional: a BVH from DAZ for the same character. Its hierarchy/names/channel order are used as the export template so the result re-imports cleanly.",
-        command=lambda *_: cmds.textField(
-            bvh_ref_field,
-            e=True,
-            text=(cmds.fileDialog2(
-                fileMode=1,
-                fileFilter="BVH Files (*.bvh)"
-            ) or [""])[0]
-        )
-    )
-    cmds.setParent("..")
-
-    cmds.gridLayout(numberOfColumns=1, cellWidth=500)
-    cmds.button(label="Export DAZ Pose as BVH", command=lambda *_: export_bvh_cmd(), height=30)
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    _ui_field_row("Output BVH:", "bvhPathField", "Browse...",
+                  _ui_browse_field_command("bvhPathField", 0, "BVH Files (*.bvh)"),
+                  label_pct=32, button_pct=72,
+                  annotation="Where to save the exported pose BVH")
+    _ui_field_row("Reference BVH:", "bvhRefField", "Browse...",
+                  _ui_browse_field_command("bvhRefField", 1, "BVH Files (*.bvh)"),
+                  label_pct=32, button_pct=72,
+                  annotation="Optional: a BVH from DAZ for the same character. Its hierarchy/names/channel order are used as the export template so the result re-imports cleanly.")
+    _ui_button_row([
+        ("Export DAZ Pose as BVH", lambda *_: export_bvh_cmd()),
+    ])
     cmds.setParent("..")
     cmds.setParent("..")
 
-    # ================ DUF export ================
-    duf_frame = cmds.frameLayout(
+    # ----- DUF export -----
+    cmds.frameLayout(
         label="DUF Export (DAZ Pose Preset)",
         collapsable=True,
         borderStyle="etchedIn",
-        marginWidth=5,
-        marginHeight=5
+        marginWidth=6,
+        marginHeight=4
     )
-    cmds.gridLayout(numberOfColumns=3, cellWidth=170)
-    cmds.text(label="Output DUF:", align="right")
-    duf_path_field = cmds.textField("dufPathField", width=120)
-    cmds.button(
-        label="Browse...",
-        annotation="Where to save the pose preset. Put it in a DAZ content folder (e.g. .../My Library/Presets/Poses) to see it in DAZ Studio.",
-        command=lambda *_: cmds.textField(
-            duf_path_field,
-            e=True,
-            text=(cmds.fileDialog2(
-                fileMode=0,
-                fileFilter="DAZ Pose Preset (*.duf)"
-            ) or [""])[0]
-        )
-    )
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    _ui_field_row("Output DUF:", "dufPathField", "Browse...",
+                  _ui_browse_field_command("dufPathField", 0, "DAZ Pose Preset (*.duf)"),
+                  label_pct=32, button_pct=72,
+                  annotation="Where to save the pose preset. Put it in a DAZ content folder (e.g. .../My Library/Presets/Poses) to see it in DAZ Studio.")
+    _ui_button_row([
+        ("Export DAZ Pose as DUF", lambda *_: export_duf_cmd()),
+    ])
+    cmds.setParent("..")
     cmds.setParent("..")
 
-    cmds.gridLayout(numberOfColumns=1, cellWidth=500)
-    cmds.button(label="Export DAZ Pose as DUF", command=lambda *_: export_duf_cmd(), height=30)
-    cmds.setParent("..")
     cmds.setParent("..")
 
     # initialize
     reset_table()
-    
+
     cmds.showWindow(win_name)
 
 # Start the UI
