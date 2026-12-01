@@ -54,7 +54,35 @@ C:\Program Files\DAZ 3D\DAZStudio6\plugins\
 6. Morph sliders live on the `Morphs` node in the Outliner → Attribute Editor →
    **Extra Attributes**.
 
-## 4. Troubleshooting
+## 4. DAZ-side OBJ export: the OBJ Export Options dialog
+
+When you export an OBJ directly instead of using the bridge (`File → Export...`, type
+**Wavefront OBJ**), DAZ Studio first shows the **OBJ Export Options** dialog:
+
+![DAZ Export OBJ Settings](../Images/DAZExportOBJSettings.png)
+
+| Area | What it does |
+|---|---|
+| **Presets** | Save / load a set of export options for reuse |
+| **Convert From** | Export configuration: **DAZ Studio** (default) or **Custom** |
+| **Scale: Conversion** | Unit-scale conversion baseline |
+| **Lateral / Vertical / Depth: Invert** | Flip left-right / up-down / front-back |
+| **Write Invisible Nodes** | Export hidden nodes too |
+| **Use Bone Weights** | Write skinning weights (tick if the importer needs them) |
+| **Remove Unused Vertices** | Drop vertices not referenced by any face |
+| **Triangulate N-gons** | Split N-gons into triangles |
+| **UV Coordinates / Write UV Tiles** | Write UV coordinates / UDIM tiles |
+| **Normals / Faces / Write Polylines** | Write normals / faces / polylines |
+| **Write Separate Objects** | Export each object separately |
+| **Objects: Selected Roots** | Which roots to export |
+| **Write Groups / Groups: Use ...** | Write groups and how group names are derived |
+| **Write Surfaces** | Write surface groupings |
+| **Maps** | Texture map export options |
+| **Write Material Library** | Write the `.mtl` material library |
+
+Click **Accept** to write the OBJ; **Less** collapses the advanced options.
+
+## 5. Troubleshooting
 
 | Symptom | Fix |
 |---|---|

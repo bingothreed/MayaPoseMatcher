@@ -21,9 +21,12 @@ Tested with DAZ G2 / G3 / G8 / G8.1 / G9 and Mixamo models in Maya 2025.
 | **Joint mapping table** | Two synchronized lists (MetaHuman joints / your model joints). Add pairs by selection, remove them, auto-detect by base name, or add all finger chains in one click. |
 | **Joint map presets** | Ready-made mapping JSONs for several generations under `JsonConfig/`. Load, save, and reset maps from the UI. |
 | **Namespace detection** | Detects the DAZ namespace / prefix from the selected root joint, so namespaced imports work without manual editing. |
+| **Pose mirror** | Mirror the DAZ skeleton's current pose across the YZ plane (X axis): copy every left joint's rotation onto its right counterpart, or the reverse. jointOrient / rotateAxis differences between the two sides are handled automatically and the result is re-ordered to the target joint's rotate order; center joints (spine, pelvis, head, …) are left untouched. |
 | **Mesh utils** | Merge two selected meshes into one (deduplicating overlapping vertices, writing an OBJ plus a `*_MergeInfo.npz` with vertex colors), and restore them later from that info file. |
 | **BVH export** | Export the current pose as a single-frame BVH. An optional reference BVH (e.g. one exported from DAZ Studio) is used as the hierarchy template — joint names, offsets and channel order — so the result stays compatible with the source tool. |
 | **DUF export** | Export the current pose as a DAZ Studio pose preset (`.duf`, gzip-compressed JSON). Uses `name://@selection/` URLs, so the preset is figure-agnostic and applies to the selected figure in DAZ Studio. |
+
+> For the DAZ Studio side (DazToMaya bridge install, the OBJ Export Options dialog used when exporting OBJ) see [DAZTools/README.md](DAZTools/README.md).
 
 ## Requirements
 
@@ -49,6 +52,7 @@ Copy `PoseMatcher.py` into your Maya scripts folder (or anywhere on disk) and ru
 4. Under **File Settings**, browse to a mapping JSON in `JsonConfig/` that matches your character generation, then click **Load Map**. You can also build the table manually with **Add Selected** and **Add Fingers**, and save it with **Save Map**.
 5. Click **ALIGN SKELETONS**. Check the Script Editor output — every aligned bone and any missing joints are reported there.
 6. Optionally:
+   - **Pose Mirror (DAZ)**: after aligning, pose just one side (e.g. the left arm) and click **Mirror Left → Right** (or the reverse) to copy it onto the other side; center joints stay untouched.
    - **BVH Export**: pick an output path; set **Reference BVH** to a BVH exported from DAZ Studio to keep the exact hierarchy, then click **Export DAZ Pose as BVH**.
    - **DUF Export**: pick an output `.duf` path and click **Export DAZ Pose as DUF** to get a pose preset usable in DAZ Studio.
    - **Mesh utils**: select two meshes and click **Merge to one mesh**; later select the merged mesh and the saved `*_MergeInfo.npz` and click **Restore to two meshes**.

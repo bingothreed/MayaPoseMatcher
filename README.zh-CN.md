@@ -21,9 +21,12 @@ PoseMatcher 是一款 Maya 中的**骨架对齐工具**：它根据"MetaHuman �
 | **关节映射表** | MetaHuman 关节与你的模型关节两列联动列表。可通过选中添加、删除、按基础名称自动检测，或一键补全手指骨链。 |
 | **映射预设** | `JsonConfig/` 下提供多代角色的现成映射 JSON，可在界面中加载、保存与重置。 |
 | **命名空间识别** | 根据所选根关节自动识别 DAZ 的命名空间 / 前缀，带命名空间导入的模型无需手动改名字。 |
+| **姿态镜像** | 以 YZ 平面（X 轴）对称翻转 DAZ 骨架的当前姿态：把左侧关节的旋转镜像复制到右侧，或从右到左。自动换算两侧 jointOrient / rotateAxis 的差异并适配目标关节的旋转顺序；无对应关节的中线骨骼（脊柱、骨盆、头等）保持不变。 |
 | **网格工具** | 将选中的两个网格合并为一个（去重重叠顶点，输出 OBJ 及带顶点颜色的 `*_MergeInfo.npz`），之后可凭该信息文件拆回两个网格。 |
 | **BVH 导出** | 将当前姿态导出为单帧 BVH；可指定参考 BVH（例如 DAZ Studio 导出的文件）作为层级模板——沿用其关节名、偏移与通道顺序，保证结果与原软件的层级兼容。 |
 | **DUF 导出** | 将当前姿态导出为 DAZ Studio 姿态预设（`.duf`，gzip 压缩 JSON）。使用 `name://@selection/` 形式的 URL，不绑定具体角色，可直接作用于 DAZ Studio 中选中的角色。 |
+
+> DAZ Studio 侧的使用（DazToMaya 桥接插件安装、导出 OBJ 时的 OBJ Export Options 配置界面）见 [DAZTools/README.zh-CN.md](DAZTools/README.zh-CN.md)。
 
 ## 环境要求
 
@@ -49,6 +52,7 @@ PoseMatcher 是一款 Maya 中的**骨架对齐工具**：它根据"MetaHuman �
 4. 在 **File Settings** 中浏览到 `JsonConfig/` 里与角色代际匹配的映射 JSON，点击 **Load Map**。也可以手动用 **Add Selected**、**Add Fingers** 建表，再用 **Save Map** 保存。
 5. 点击 **ALIGN SKELETONS**。查看脚本编辑器输出，其中会逐条报告已对齐的骨骼以及缺失的关节。
 6. 可选操作：
+   - **Pose Mirror (DAZ)**：对齐完成后，如果只需要摆好一侧（例如只摆左臂），点击 **Mirror Left → Right**（或反向按钮）即可把该侧姿态镜像复制到另一侧；中线关节保持不变。
    - **BVH Export**：选择输出路径；把 **Reference BVH** 设为 DAZ Studio 导出的 BVH 以保留原始层级，再点击 **Export DAZ Pose as BVH**。
    - **DUF Export**：选择输出 `.duf` 路径并点击 **Export DAZ Pose as DUF**，得到一个可在 DAZ Studio 中使用的姿态预设。
    - **Mesh utils**：选中两个网格后点击 **Merge to one mesh**；之后选中合并后的网格和保存的 `*_MergeInfo.npz`，点击 **Restore to two meshes** 即可拆回。

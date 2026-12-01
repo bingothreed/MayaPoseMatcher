@@ -47,7 +47,34 @@ C:\Program Files\DAZ 3D\DAZStudio6\plugins\
 5. Maya 里点 Shelf 的 **DazToMaya** → **DAZ IMPORT** → **Auto-Import**。
 6. 形变滑杆在 Outliner 的 `Morphs` 节点 → Attribute Editor 的 **Extra Attributes** 里。
 
-## 四、常见问题
+## 四、DAZ 端导出 OBJ：OBJ Export Options 配置界面
+
+不走桥接、直接导出 OBJ 时（`File → Export...`，文件类型选 **Wavefront OBJ**），DAZ Studio 会先弹出 **OBJ Export Options** 对话框：
+
+![DAZ Export OBJ Settings](../Images/DAZExportOBJSettings.png)
+
+| 区域 | 说明 |
+|---|---|
+| **Presets** | 保存 / 加载一组导出选项，方便复用 |
+| **Convert From** | 导出配置选择：**DAZ Studio**（默认）或 **Custom**（自定义配置） |
+| **Scale: Conversion** | 缩放换算基准（不同软件间的单位换算） |
+| **Lateral / Vertical / Depth: Invert** | 分别翻转左右 / 上下 / 前后方向 |
+| **Write Invisible Nodes** | 连同隐藏节点一起导出 |
+| **Use Bone Weights** | 导出骨骼蒙皮权重（需要权重的请勾选） |
+| **Remove Unused Vertices** | 剔除未被任何面引用的顶点 |
+| **Triangulate N-gons** | 把 N 边形三角化 |
+| **UV Coordinates / Write UV Tiles** | 导出 UV 坐标 / UDIM UV 贴片 |
+| **Normals / Faces / Write Polylines** | 导出法线 / 面 / 折线 |
+| **Write Separate Objects** | 每个物体单独导出 |
+| **Objects: Selected Roots** | 导出对象范围（如仅选中的根节点） |
+| **Write Groups / Groups: Use ...** | 导出组，及组名的命名依据（如按节点名） |
+| **Write Surfaces** | 导出表面分组 |
+| **Maps** | 贴图（Maps）导出方式 |
+| **Write Material Library** | 输出 `.mtl` 材质库 |
+
+点 **Accept** 写入 OBJ；**Less** 按钮可收起高级选项。
+
+## 五、常见问题
 
 | 现象 | 处理 |
 |---|---|
