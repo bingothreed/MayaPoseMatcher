@@ -704,9 +704,192 @@ def execute_alignment_cmd():
     cmds.warning("✅ Done!")
 
 #endregion
-################################### Pose alignment functions End ################################### 
+################################### Pose alignment functions End ###################################
 
-################################### Merge/Split meshes functions Start ################################### 
+################################### Pose mirror functions Start ###################################
+# region pose mirror
+_MIRROR_MATRIX = om.MMatrix((
+    -1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+))
+
+def mirror_counterpart_name(base_name):
+    """Detect the side marker of a joint base name and return its counterpart name.
+
+    Returns (side, mirrored_name): side is 'L' or 'R', mirrored_name is the
+    name with the marker swapped. Returns None for joints without a side
+    marker (center joints such as spine/pelvis/head).
+
+    Supported conventions:
+      suffix: upperarm_l / thumb_01_l / _left / .l   (MetaHuman style)
+      prefix: l_hand / lShldrBend / left_arm         (DAZ style)
+    """
+    lower = base_name.lower()
+
+    # Suffix markers first (MetaHuman style: upperarm_l, thumb_01_l).
+    for marker, swap, side in (
+        ("_left", "_right", "L"), ("_right", "_left", "R"),
+        (".left", ".right", "L"), (".right", ".left", "R"),
+        ("_l", "_r", "L"), ("_r", "_l", "R"),
+        (".l", ".r", "L"), (".r", ".l", "R"),
+    ):
+        if lower.endswith(marker):
+            return side, base_name[:len(base_name) - len(marker)] + swap
+
+    # Prefix markers (DAZ style: l_hand / left_arm).
+    for marker, swap, side in (
+        ("left_", "right_", "L"), ("right_", "left_", "R"),
+        ("l_", "r_", "L"), ("r_", "l_", "R"),
+    ):
+        if lower.startswith(marker):
+            return side, swap + base_name[len(marker):]
+
+    # Single-letter DAZ prefix followed by an uppercase letter or digit:
+    # lShldrBend, rThighBend, lIndex1, ...
+    if len(base_name) > 1 and lower[0] in "lr":
+        second = base_name[1]
+        if second.isupper() or second.isdigit():
+            swap = "r" if lower[0] == "l" else "l"
+            return lower[0].upper(), swap + base_name[1:]
+
+    # Full-word prefix without separator followed by an uppercase letter:
+    # LeftArm / RightForeArm (3ds Max / MotionBuilder style).
+    for word, swap in (("left", "right"), ("right", "left")):
+        if lower.startswith(word) and len(base_name) > len(word):
+            second = base_name[len(word)]
+            if second.isupper() or second.isdigit():
+                swap = swap.capitalize() if base_name[0].isupper() else swap
+                return word[0].upper(), swap + base_name[len(word):]
+
+    return None
+
+def _joint_frame_matrix(joint):
+    """The joint's rest orientation in parent space: jointOrient * rotateAxis."""
+    orient = cmds.getAttr(joint + ".jointOrient")[0]
+    jo = om.MEulerRotation(
+        math.radians(orient[0]),
+        math.radians(orient[1]),
+        math.radians(orient[2]),
+        0,  # jointOrient is always evaluated in XYZ order
+    )
+    axis = cmds.getAttr(joint + ".rotateAxis")[0]
+    order = cmds.getAttr(joint + ".rotateOrder")
+    ra = om.MEulerRotation(
+        math.radians(axis[0]),
+        math.radians(axis[1]),
+        math.radians(axis[2]),
+        order,
+    )
+    frame = om.MMatrix()
+    frame.setToProduct(jo.asMatrix(), ra.asMatrix())
+    return frame
+
+def _mirror_joint_rotation(source_joint, target_joint):
+    """Copy source_joint's local rotation onto target_joint, mirrored across the YZ plane.
+
+    result = frame_dst^-1 * M * frame_src * R_src * M, where M flips the X
+    axis and frame = jointOrient * rotateAxis. Computing the mirror in local
+    space this way makes the pose mirror correctly even when the two sides
+    use mirrored joint orientations; the result is converted via quaternion
+    and re-ordered to the target joint's rotateOrder.
+    """
+    src_frame = _joint_frame_matrix(source_joint)
+    src_rot = getAnimRotate(source_joint)
+    dst_frame = _joint_frame_matrix(target_joint)
+
+    tmp = om.MMatrix()
+    tmp.setToProduct(_MIRROR_MATRIX, src_frame)      # M * frame_src
+    mirrored = om.MMatrix()
+    mirrored.setToProduct(tmp, src_rot)              # M * frame_src * R_src
+    tmp.setToProduct(mirrored, _MIRROR_MATRIX)       # ... * M
+    mirrored.setToProduct(dst_frame.inverse(), tmp)  # frame_dst^-1 * ...
+
+    quat = om.MTransformationMatrix(mirrored).rotation(asQuaternion=True)
+    euler = quat.asEulerRotation().reorderIt(getRotOrder(target_joint))
+    cmds.setAttr(target_joint + ".rotateX", math.degrees(euler.x))
+    cmds.setAttr(target_joint + ".rotateY", math.degrees(euler.y))
+    cmds.setAttr(target_joint + ".rotateZ", math.degrees(euler.z))
+
+def mirror_pose(root_joint, direction="L2R"):
+    """Mirror the current pose of the skeleton under root_joint across the YZ plane.
+
+    direction: "L2R" copies every left-side joint's rotation onto its
+    right-side counterpart; "R2L" copies right onto left. Center joints
+    (spine, pelvis, head, ...) have no counterpart and are left untouched.
+    Pairs are matched by side markers in the joint names - see
+    mirror_counterpart_name() for the supported conventions.
+
+    Returns (mirrored_count, missing) where missing lists the base names of
+    side joints whose counterpart was not found under root_joint.
+    """
+    if direction not in ("L2R", "R2L"):
+        raise ValueError("direction must be 'L2R' or 'R2L', got %r" % (direction,))
+    source_side = "L" if direction == "L2R" else "R"
+
+    all_joints = [cmds.ls(root_joint, long=True)[0]]
+    all_joints += cmds.listRelatives(root_joint, allDescendents=True,
+                                     type="joint", fullPath=True) or []
+
+    # Normalized-name lookup so matching tolerates case/underscore/namespace
+    # differences between the two sides of arbitrary skeletons.
+    name_map = {}
+    for joint in all_joints:
+        name_map.setdefault(_bvh_normalize(get_base_name(joint)), joint)
+
+    mirrored = 0
+    missing = []
+    errors = []
+    for joint in all_joints:
+        base = get_base_name(joint)
+        info = mirror_counterpart_name(base)
+        if info is None:
+            continue  # center joint - nothing to mirror
+        side, counterpart_name = info
+        if side != source_side:
+            continue  # target side - handled when its source joint is visited
+        target = name_map.get(_bvh_normalize(counterpart_name))
+        if target is None:
+            missing.append(base)
+            continue
+        try:
+            _mirror_joint_rotation(joint, target)
+            mirrored += 1
+        except Exception as e:
+            errors.append(f"{base} -> {get_base_name(target)}: {str(e)}")
+
+    if missing:
+        cmds.warning(f"🪞 No counterpart found for {len(missing)} side joints: {', '.join(missing)}")
+    if errors:
+        cmds.warning(f"⚠️ Mirror failed on {len(errors)} joints: {'; '.join(errors)}")
+    return mirrored, missing
+
+def mirror_pose_cmd(direction):
+    """Mirror the DAZ skeleton's pose from the UI (direction: 'L2R' or 'R2L')."""
+    daz_root = cmds.textField("dazRootField", query=True, text=True)
+    if not daz_root or not cmds.objExists(daz_root):
+        cmds.warning("⚠️ Set the DAZ root joint first")
+        return
+
+    label = "Left → Right" if direction == "L2R" else "Right → Left"
+    cmds.warning(f"🪞 Mirroring pose ({label})...")
+    cmds.undoInfo(openChunk=True, chunkName="Mirror Pose")
+    try:
+        cmds.refresh(suspend=True)
+        mirrored, _ = mirror_pose(daz_root, direction)
+    except Exception as e:
+        cmds.warning(f"⚠️ Pose mirror aborted: {str(e)}")
+    finally:
+        cmds.refresh(suspend=False)
+        cmds.refresh()
+        cmds.undoInfo(closeChunk=True)
+    cmds.warning(f"🪞 Done! Mirrored {mirrored} joint pairs ({label}).")
+
+#endregion
+################################### Pose mirror functions End ###################################
+
+################################### Merge/Split meshes functions Start ###################################
 #region merge and split meshes
 # --------------------------------------------------
 # 1. 抽取单个模型的顶点 / UV / vt
@@ -1641,6 +1824,22 @@ def create_alignment_ui():
         backgroundColor=[0.3, 0.6, 0.8],
         command=lambda *_: execute_alignment_cmd()
     )
+
+    # ================ Pose mirror ================
+    cmds.frameLayout(
+        label="Pose Mirror (DAZ)",
+        collapsable=True,
+        borderStyle="etchedIn",
+        marginWidth=6,
+        marginHeight=4
+    )
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    _ui_button_row([
+        ("Mirror Left → Right", lambda *_: mirror_pose_cmd("L2R")),
+        ("Mirror Right → Left", lambda *_: mirror_pose_cmd("R2L")),
+    ])
+    cmds.setParent("..")
+    cmds.setParent("..")
 
     # ================ Mesh utils ================
     cmds.frameLayout(
