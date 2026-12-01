@@ -5,7 +5,7 @@
 
 # PoseMatcher
 
-![PoseMatcher 界面](Images/PoseMatcher_Preview.png)
+![PoseMatcher 界面](Images/PoseMatcher_Preview.png?v=20261202)
 
 PoseMatcher 是一款 Maya 中的**骨架对齐工具**：它根据"MetaHuman ↔ 你的模型"的关节映射表，逐根旋转非 MetaHuman 的人形骨架（DAZ、Mixamo 或自建角色），使其骨骼朝向与 MetaHuman 默认静止姿态一致。对齐完成后，还可以把当前姿态导出为 BVH 动画片段或 DAZ Studio 姿态预设。
 

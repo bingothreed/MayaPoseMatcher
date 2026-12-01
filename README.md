@@ -5,7 +5,7 @@
 
 # PoseMatcher
 
-![PoseMatcher UI](Images/PoseMatcher_Preview.png)
+![PoseMatcher UI](Images/PoseMatcher_Preview.png?v=20261202)
 
 PoseMatcher is a Maya tool for **skeleton alignment**. It rotates a non-MetaHuman humanoid rig (DAZ, Mixamo, or your own custom character) so that its bone directions match the default MetaHuman rest pose, driven by a MetaHuman ↔ your model joint map. Once aligned, the pose can be exported as a BVH clip or as a DAZ Studio pose preset.
 
